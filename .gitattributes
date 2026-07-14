@@ -1,0 +1,4 @@
+# Repo is built on Windows but runs in Linux containers. Force LF so the
+# Docker entrypoint and shell scripts don't break with CRLF line endings.
+* text=auto eol=lf
+*.png binary

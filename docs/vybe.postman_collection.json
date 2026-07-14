@@ -1,0 +1,274 @@
+{
+  "info": {
+    "name": "vybe - Driver Allocation",
+    "description": "Run docker compose up -d first. Create drivers, then a ride, then race the accepts. Driver and ride IDs are captured into collection variables automatically.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "driverA", "value": "" },
+    { "key": "driverB", "value": "" },
+    { "key": "driverC", "value": "" },
+    { "key": "rideId", "value": "" },
+    { "key": "round", "value": "1" },
+    { "key": "pickupLat", "value": "12.9352" },
+    { "key": "pickupLng", "value": "77.6245" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+      }
+    },
+    {
+      "name": "1. Register driver A",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('driverA', pm.response.json().id);",
+              "pm.test('created', () => pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Asha\",\n  \"lat\": 12.9360,\n  \"lng\": 77.6250\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/drivers", "host": ["{{baseUrl}}"], "path": ["drivers"] }
+      }
+    },
+    {
+      "name": "1. Register driver B",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('driverB', pm.response.json().id);"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Ravi\",\n  \"lat\": 12.9345,\n  \"lng\": 77.6230\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/drivers", "host": ["{{baseUrl}}"], "path": ["drivers"] }
+      }
+    },
+    {
+      "name": "1. Register driver C",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": ["pm.collectionVariables.set('driverC', pm.response.json().id);"]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Meera\",\n  \"lat\": 12.9340,\n  \"lng\": 77.6260\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/drivers", "host": ["{{baseUrl}}"], "path": ["drivers"] }
+      }
+    },
+    {
+      "name": "2. Driver A location ping (heartbeat)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"lat\": 12.9358,\n  \"lng\": 77.6248\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/drivers/{{driverA}}/location",
+          "host": ["{{baseUrl}}"],
+          "path": ["drivers", "{{driverA}}", "location"]
+        },
+        "description": "Call this every few seconds. A driver whose last ping is older than DRIVER_STALE_AFTER_MS is skipped by the geo search and evicted from the index."
+      }
+    },
+    {
+      "name": "3. Request a ride",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('rideId', pm.response.json().id);",
+              "pm.test('REQUESTED', () => pm.expect(pm.response.json().status).to.eql('REQUESTED'));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "{{$guid}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"riderId\": \"rider-1\",\n  \"pickupLat\": {{pickupLat}},\n  \"pickupLng\": {{pickupLng}}\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/rides", "host": ["{{baseUrl}}"], "path": ["rides"] },
+        "description": "Returns immediately with REQUESTED. Allocation runs on the queue; within a few hundred ms the ride is OFFERED."
+      }
+    },
+    {
+      "name": "4. Driver A's offers (inbox)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/drivers/{{driverA}}/offers",
+          "host": ["{{baseUrl}}"],
+          "path": ["drivers", "{{driverA}}", "offers"]
+        },
+        "description": "Polling mirror of the WebSocket feed. The 'round' in here is what you must echo back on accept."
+      }
+    },
+    {
+      "name": "5. Driver A accepts  (winner)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"driverId\": \"{{driverA}}\",\n  \"round\": {{round}}\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}/accept",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}", "accept"]
+        },
+        "description": "200 {status: ASSIGNED, replay: false}"
+      }
+    },
+    {
+      "name": "5b. Driver B accepts  (loser -> 409 ALREADY_ASSIGNED)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"driverId\": \"{{driverB}}\",\n  \"round\": {{round}}\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}/accept",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}", "accept"]
+        }
+      }
+    },
+    {
+      "name": "5c. Driver A accepts again  (idempotent -> 200 replay: true)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"driverId\": \"{{driverA}}\",\n  \"round\": {{round}}\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}/accept",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}", "accept"]
+        },
+        "description": "The winner re-accepting is not an error. Same 200, replay: true, still one row in assignments."
+      }
+    },
+    {
+      "name": "5d. Accept with a stale round  (409 OFFER_EXPIRED)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"driverId\": \"{{driverC}}\",\n  \"round\": 99\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}/accept",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}", "accept"]
+        },
+        "description": "Simulates the late accept: an offer from a round that is no longer live."
+      }
+    },
+    {
+      "name": "6. Get ride (+ assignment)",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}"]
+        }
+      }
+    },
+    {
+      "name": "7. Ride audit trail",
+      "request": {
+        "method": "GET",
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}/events",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}", "events"]
+        },
+        "description": "ride.requested -> round.offered -> accept.rejected (x N) -> ride.assigned"
+      }
+    },
+    {
+      "name": "8. Complete the ride (release the driver)",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}/complete",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}", "complete"]
+        }
+      }
+    },
+    {
+      "name": "9. Cancel a ride",
+      "request": {
+        "method": "POST",
+        "url": {
+          "raw": "{{baseUrl}}/rides/{{rideId}}/cancel",
+          "host": ["{{baseUrl}}"],
+          "path": ["rides", "{{rideId}}", "cancel"]
+        }
+      }
+    },
+    {
+      "name": "Driver goes offline",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"OFFLINE\"\n}" },
+        "url": {
+          "raw": "{{baseUrl}}/drivers/{{driverA}}/status",
+          "host": ["{{baseUrl}}"],
+          "path": ["drivers", "{{driverA}}", "status"]
+        }
+      }
+    }
+  ]
+}

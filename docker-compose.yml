@@ -1,0 +1,66 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vybe
+      POSTGRES_PASSWORD: vybe
+      POSTGRES_DB: vybe
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U vybe -d vybe']
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    # appendonly so an accepted ride survives a redis restart mid-flight.
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: vybe
+      POSTGRES_PASSWORD: vybe
+      POSTGRES_DB: vybe
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      OFFER_TTL_MS: 8000
+      MAX_ROUNDS: 3
+      DRIVERS_PER_ROUND: 3
+      SEARCH_RADIUS_KM: 2
+      DRIVER_STALE_AFTER_MS: 30000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # migrations run on boot; idempotent, safe to re-run
+    command: sh -c "npm run migration:run:prod && node dist/main"
+    healthcheck:
+      test: ['CMD', 'node', '-e', "require('http').get('http://localhost:3000/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  pgdata:
+  redisdata:
