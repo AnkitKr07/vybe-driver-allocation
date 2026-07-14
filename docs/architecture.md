@@ -62,23 +62,24 @@ sequenceDiagram
     participant R as Redis (single-threaded)
     participant PG as Postgres
 
-    Note over D1,D2: both hold the offer for round 1
+    Note over D1,D2: Both hold the offer for round 1
 
-    par simultaneous
-        D1->>API: POST accept {round: 1}
-        D2->>API: POST accept {round: 1}
+    par Simultaneous requests
+        D1->>API: POST /accept {round: 1}
+        D2->>API: POST /accept {round: 1}
     end
 
     API->>R: accept.lua (A)
     API->>R: accept.lua (B)
 
-    Note over R: scripts are serialised;<br/>whichever lands first wins
+    Note over R: Scripts are serialised; whichever lands first wins.
 
-    R-->>API: A -> ok, ASSIGNED
-    R-->>API: B -> ALREADY_ASSIGNED
+    R-->>API: A: OK, ASSIGNED
+    R-->>API: B: ALREADY_ASSIGNED
 
-    API->>PG: INSERT assignment (A)  [UNIQUE rideId]
-    PG-->>API: ok
+    API->>PG: INSERT assignment (A) [UNIQUE rideId]
+    PG-->>API: OK
+
     API-->>D1: 200 {status: ASSIGNED}
     API-->>D2: 409 {code: ALREADY_ASSIGNED}
 ```
